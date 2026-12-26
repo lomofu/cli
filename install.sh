@@ -21,12 +21,12 @@ install_lomo() {
       arch=arm64
       previous=c254f734d216200bf54a93c13ebea4487c811d8d35167ed9040b60da0b416ac1
       current=b655daa9bce50f87db3485f8ad11b1d51f14927f3feeeae828f026bd0f6f2cc7
-      digest=1fb371168f1bea96edb8c77eb48cb3a72b9c173c4c923accd45891699306b7cf ;;
+      digest=8c9b6ef62f1bdc1805eeea0a1261e58ea1bdaf32d1a9ca03c1eaef9892bca7b0 ;;
     Darwin-x86_64)
       arch=x64
       previous=f9e8d9aa08701be2aa3a71ee7e650067a4a87f0d20e4e06808462d5c73420012
       current=36aafa3e195918d2b387ad46a5cd90a9aec406353c5c226fd4a24bacbe0a0317
-      digest=52b2092084bfc5afb4dc61bf5d6d066f1eedec3664468d0dba04c2fafa7a69e8 ;;
+      digest=bc9245dcfadbc8dd512c9d1f6d8bc93b57da8c1ace913bd68edaaee2424b1d83 ;;
     *) echo 'This installer requires macOS on Apple silicon or Intel.' >&2; return 1 ;;
   esac
   archive="lomo-$version-darwin-$arch.tar.gz"
