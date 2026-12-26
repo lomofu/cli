@@ -1,0 +1,96 @@
+<div align="center">
+
+# Lomo Fu
+
+**Set up a new Mac. Keep your settings in sync.**
+
+[Install](#install) · [Setup](#setup) · [Sync](#sync) · [Privacy](#privacy) · [Releases](https://github.com/lomofu/cli/releases)
+
+</div>
+
+![Lomo Fu with JARVIS and two choices, Setup and Sync](docs/dashboard.png)
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lomofu/cli/main/install.sh | sh
+```
+
+Open **`lomo`** and enter the private GitHub repository you want to use, such as `octocat/settings`. Lomo saves your choice in `~/.lomo/config.json` and opens **Setup** and **Sync**. If your shell can’t find it yet, run `~/.local/bin/lomo`.
+
+The installer checks the archive and executable against pinned SHA-256 digests. It installs one binary in your home directory without editing your shell profile. Lomo runs on Apple silicon and Intel Macs without Bun, Node.js or administrator access.
+
+[Inspect the installer](install.sh) · [Custom location, upgrades and signatures](docs/install.md)
+
+## Setup
+
+Choose **Setup** on a new Mac. JARVIS guides you through three steps.
+
+1. **Developer tools.** Review the plan before anything is installed. Choose **Settings only** if you already have Git and GitHub CLI and want to skip all tool changes.
+2. **GitHub.** Use your current sign-in or follow GitHub CLI’s sign-in flow. Lomo checks that your chosen repository is private and accessible.
+3. **Latest settings.** Review the seven standard groups available on the default branch. Confirm to restore missing files. Existing files stay in place.
+
+<details>
+<summary>What gets installed?</summary>
+
+| Tool | Setup behavior |
+| --- | --- |
+| Homebrew | Reuse an existing installation. On Apple silicon, offer the [official installer](https://github.com/Homebrew/install) if needed. It may require administrator approval. |
+| Git, GitHub CLI, vfox, uv, eza and zoxide | Install missing commands through Homebrew. |
+| Oh My Zsh | Add the framework, Powerlevel10k, autosuggestions, syntax highlighting and completions without replacing your shell profile. |
+| Java, Go and Python | Keep active vfox defaults. Otherwise reuse an installed version or install JDK 25, Go and Python 3.14 with [vfox](https://vfox.dev/). |
+| Node.js and pnpm | Resolve the latest LTS from the [Node.js release index](https://nodejs.org/dist/index.json), make it the user’s vfox default and install pnpm under that Node.js version. Approving tool installation can change the default Node.js version. |
+
+On Intel, install mode needs an existing Homebrew installation. A managed Mac can use **Settings only** with Git and GitHub CLI. If an installation stops, fix the reported step and reopen Setup. Completed installations are reused.
+
+Setup installs tools before asking to restore files. Cancelling the restore keeps those tools. Open a new terminal after restoring your Zsh profile. If your profile does not already load vfox, follow its [shell activation instructions](https://vfox.dev/guides/quick-start.html).
+
+</details>
+
+## Sync
+
+**To GitHub** saves selected settings to your private repository. **To Local** downloads them and backs up any files it needs to replace.
+
+Before your first upload, sign in with GitHub CLI and create the private repository on GitHub. Enter the same `owner/name` on each Mac. Run `lomo repo` to change the saved repository or pass `--repo owner/name` for one run.
+
+Choose **Zed**, **Zsh**, **Global agent config**, **Skills**, **Codex**, **Claude Code** or **Ghostty**. Only groups present at the source appear. Press **m** for Git, VS Code, vfox pins, Gemini and OpenCode.
+
+| When | Keys |
+| --- | --- |
+| In the menu | ↑ ↓ move, Enter opens, Esc goes back |
+| Choosing groups | Space toggles a row, `*` toggles all visible rows, Enter reviews |
+| Reviewing changes | `d` lists paths, `s` selects individual skills, `y` confirms, Enter alone cancels |
+
+Every changed upload gets a UTC tag and a GitHub Release. Repeating an unchanged upload creates neither. [See exactly what moves](docs/configuration.md#what-moves) or [recover a file from backup](docs/configuration.md#recover-a-file).
+
+## Privacy
+
+Your settings live in a separate private repository. Lomo checks its identity and visibility, replaces home paths and masks supported credentials. **Inspect the masked files before confirming an upload.** A script, internal URL or unusual credential can escape automatic detection.
+
+- Sign in to your apps separately. Keep secrets in a credential manager. The snapshot itself is ordinary Git content.
+- Restore only from a trusted source. Shell settings and agent skills can run code when used.
+- Keep local backups private. They may contain the original credentials.
+
+## Development
+
+With Bun 1.3.1 on your PATH, run this from the repository root in an interactive terminal.
+
+```sh
+make dev
+```
+
+`make` is shorthand for `make dev`. Both install missing dependencies from `bun.lock` and open the menu from source without replacing your installed `lomo`.
+
+- `make setup` installs project dependencies only.
+- `make check` runs the TypeScript checks and tests.
+- `make build` compiles the React and Ink CLI into `dist/lomo` for your Mac.
+
+Tests use temporary directories and synthetic settings. Keep personal files, private repository names and credentials out of contributions.
+
+## Releases
+
+Each push to `main` starts the [release workflow](.github/workflows/release.yml). GitHub Actions checks the code and builds signed Apple silicon and Intel archives. It creates the tag and GitHub Release, starting at `v1.0.0` and increasing the patch number for each subsequent push.
+
+The release commit pins the version and installer checksums. Actions fast-forwards `main` to that commit if no newer push has arrived. Run `git pull --ff-only` after a release. To retry a failed run, rerun it in Actions.
+
+[Configuration reference](docs/configuration.md) · [Report a bug](https://github.com/lomofu/cli/issues) · [MIT license](LICENSE)
