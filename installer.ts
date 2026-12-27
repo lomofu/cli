@@ -1,15 +1,11 @@
 // Release builds finalize the installer only after both signed binaries exist.
 import { readFileSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { digest, installerBlock as block } from "./src/upgrade";
 import { version } from "./package.json";
 
-const digest = (file: string) =>
-  createHash("sha256").update(readFileSync(file)).digest("hex");
 const input = readFileSync("install.sh", "utf8");
 // A queued push may still carry an older installer than the previous release.
 const prior = process.argv[2] ? readFileSync(process.argv[2], "utf8") : input;
-const block =
-  /arch=(arm64|x64)\n      previous=([a-f0-9]{64})\n      current=([a-f0-9]{64})\n      digest=[a-f0-9]{64}/g;
 // Rebuilding the same version must keep the previous version eligible for upgrade.
 const rebuild = prior.includes("  version=" + version + "\n");
 const previous = new Map(

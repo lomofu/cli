@@ -18,6 +18,8 @@ curl -fsSL https://raw.githubusercontent.com/lomofu/cli/main/install.sh | sh
 
 运行 `lomo`，如果尚未加入 PATH，可运行 `~/.local/bin/lomo`。输入私有仓库名，例如 `octocat/settings`。选择保存在 `~/.lomo/config.json`。
 
+运行 `lomo upgrade` 将当前安装升级到最新稳定版，再用 `lomo --version` 查看版本。v1.0.1 用户先重新运行一次安装脚本，即可使用升级命令。
+
 ## Agent 插件
 
 装好 Lomo 后，按使用的 Agent 选择下面一组命令，安装 [Lomo CLI 技能](plugins/lomo/skills/lomo-cli/SKILL.md)。从本地源码安装时，在仓库根目录将 `lomofu/cli` 换成 `"$PWD"`。

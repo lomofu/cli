@@ -9,6 +9,7 @@ Run the requested operation yourself. Check `lomo --version` and `lomo --help` f
 
 ## Local tasks
 
+- For an approved CLI update, run `lomo upgrade`, then verify `lomo --version`. If help lacks the upgrade command, follow the [upgrade instructions](https://github.com/lomofu/cli/blob/main/docs/install.md#upgrade-or-remove). Keep settings sync separate.
 - Run `lomo doctor` for tools on PATH, `lomo skills` with an optional name fragment for installed skills, or `lomo repos` from a checkout or its parent for Git status.
 - For a preview, run `lomo preview` outside any checkout. It scans **all** supported groups locally. Use the printed directory's `REVIEW.txt` to summarize only the requested scope, masking counts and skips. This inventory cannot tell which files differ from GitHub. Stop here for a local preview. Keep the directory private and remove only this run's temporary copy after review unless the user wants to keep it.
 

@@ -1,5 +1,6 @@
 import { test, expect, afterEach } from "bun:test";
 import {
+  chmodSync,
   mkdirSync,
   writeFileSync,
   mkdtempSync,
@@ -151,6 +152,67 @@ test("a new machine gets setup guidance before any repository access", () => {
   expect(readdirSync(home).some((name) => name.startsWith("lomo-"))).toBe(
     false,
   );
+});
+
+test("publish identifies the failed Git step without exposing subprocess output", () => {
+  const home = root();
+  mkdirSync(join(home, "repo"));
+  put(home, "gh", "#!/bin/sh\necho demo/settings\n");
+  put(
+    home,
+    "git",
+    `#!/bin/sh
+while [ "$1" = -c ]; do shift 2; done
+case "$1" in
+  remote) echo https://github.com/demo/settings.git ;;
+  branch) echo main ;;
+  rev-parse) echo abc1234 ;;
+  "$FAIL") echo "private-fixture"; echo "private-fixture $DETAIL" >&2; exit 1 ;;
+esac
+`,
+  );
+  for (const bin of ["git", "gh"]) chmodSync(join(home, bin), 0o700);
+  const failure = (step: string, detail: string) => {
+    const result = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `import { checkout } from "./src/repository";
+         try { checkout(process.env.HOME, "demo/settings").publish() }
+         catch (e) { console.error(e.message); process.exit(1) }`,
+      ],
+      {
+        env: {
+          HOME: home,
+          PATH: home,
+          TMPDIR: home,
+          FAIL: step,
+          DETAIL: detail,
+        },
+      },
+    );
+    const message = result.stderr.toString();
+    expect(result.exitCode).toBe(1);
+    expect(message).toContain("git " + step + " failed");
+    expect(result.stdout.toString() + message).not.toContain("private-fixture");
+    return message;
+  };
+  expect(failure("add", "No space left on device")).toMatch(/disk space/i);
+  expect(failure("commit", "gpg failed to sign the data")).toMatch(/signing/i);
+  expect(failure("tag", "tag already exists")).toMatch(/already exists/i);
+  expect(failure("push", "rejected (fetch first)")).toMatch(/review/i);
+  expect(failure("push", "does not support --atomic push")).toMatch(/atomic/i);
+  expect(failure("push", "GH013: repository rule violations")).toMatch(
+    /rules/i,
+  );
+  expect(failure("push", "RPC failed; HTTP 403 curl 22")).toContain(
+    "gh auth status",
+  );
+  expect(failure("push", "RPC failed; curl 92 HTTP/2 stream")).toMatch(
+    /connection/i,
+  );
+  expect(failure("push", "Authentication failed")).toContain("gh auth status");
+  expect(failure("push", "unexpected error")).toMatch(/exit 1/);
 });
 
 test("local tools find a checkout, show its changes and filter real skill folders", () => {

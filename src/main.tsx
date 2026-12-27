@@ -30,12 +30,14 @@ import {
 } from "./snapshot";
 import { doctor, repositories, skills } from "./tools";
 import { checkout, selectRepo } from "./repository";
+import { upgrade } from "./upgrade";
 
 const help = `Lomo Fu  /  JARVIS   v${version}
 
   lomo          Open the menu
   lomo setup    Prepare a new Mac and restore missing settings
   lomo sync     Choose To GitHub or To Local
+  lomo upgrade  Update this executable to the latest stable release
 
   lomo repo     Change the private GitHub repository for Setup and Sync
 
@@ -329,6 +331,11 @@ async function main() {
       return output(skills(home, positionals[1]));
     case "install":
       return install(home, values.prefix);
+    case "upgrade":
+      if (values.prefix !== undefined || values.repo !== undefined)
+        throw Error("Run lomo upgrade without --prefix or --repo.");
+      output("JARVIS  ›  Checking GitHub for the latest Lomo release…");
+      return output(upgrade(process.execPath));
     case "preview":
       return preview(home);
     case "publish":

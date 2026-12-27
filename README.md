@@ -22,6 +22,8 @@ Open **`lomo`** and enter the private GitHub repository you want to use, such as
 
 The installer checks the archive and executable against pinned SHA-256 digests. It installs one binary in your home directory without editing your shell profile. Lomo runs on Apple silicon and Intel Macs without Bun, Node.js or administrator access.
 
+Run `lomo upgrade` to update the current installation to the latest stable release. Check the result with `lomo --version`. On v1.0.1, run the installer once to get the upgrade command.
+
 [Inspect the installer](install.sh) · [Custom location, upgrades and signatures](docs/install.md)
 
 ## Agent plugin
