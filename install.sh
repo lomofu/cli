@@ -3,7 +3,7 @@
 set -eu
 
 install_lomo() {
-  version=1.0.0
+  version=1.0.1
   prefix=${LOMO_PREFIX:-"$HOME/.local"}
   if [ "$#" -ne 0 ]; then
     if [ "$#" -ne 2 ] || [ "$1" != --prefix ] || [ -z "$2" ]; then
@@ -19,14 +19,14 @@ install_lomo() {
   case "$(uname -s)-$(uname -m)" in
     Darwin-arm64)
       arch=arm64
-      previous=c254f734d216200bf54a93c13ebea4487c811d8d35167ed9040b60da0b416ac1
-      current=b655daa9bce50f87db3485f8ad11b1d51f14927f3feeeae828f026bd0f6f2cc7
-      digest=8c9b6ef62f1bdc1805eeea0a1261e58ea1bdaf32d1a9ca03c1eaef9892bca7b0 ;;
+      previous=b655daa9bce50f87db3485f8ad11b1d51f14927f3feeeae828f026bd0f6f2cc7
+      current=96dfde806a8ad802c12b21d3fd57f9e6749f7e8186114dca7ac7da52aa7d093f
+      digest=ca3f624bb518245c6da74327778bd4efb58524b1e188b20d50d08cbe21dda66d ;;
     Darwin-x86_64)
       arch=x64
-      previous=f9e8d9aa08701be2aa3a71ee7e650067a4a87f0d20e4e06808462d5c73420012
-      current=36aafa3e195918d2b387ad46a5cd90a9aec406353c5c226fd4a24bacbe0a0317
-      digest=bc9245dcfadbc8dd512c9d1f6d8bc93b57da8c1ace913bd68edaaee2424b1d83 ;;
+      previous=36aafa3e195918d2b387ad46a5cd90a9aec406353c5c226fd4a24bacbe0a0317
+      current=f8fe65baec077be3ff869f92c2c3a94049c8ae1bc793dd581d68122d990fa094
+      digest=8c81186910903b3aff0142b37c0a2cdd16532487b78821f72f01a22e97917544 ;;
     *) echo 'This installer requires macOS on Apple silicon or Intel.' >&2; return 1 ;;
   esac
   archive="lomo-$version-darwin-$arch.tar.gz"
