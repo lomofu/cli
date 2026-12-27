@@ -1,0 +1,8 @@
+{
+  "name": "lomofu",
+  "description": "Agent tools for the Lomo Fu CLI.",
+  "owner": { "name": "Lomo Fu" },
+  "plugins": [
+    { "name": "lomo", "source": "./plugins/lomo" }
+  ]
+}

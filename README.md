@@ -6,7 +6,7 @@
 
 **Set up a new Mac. Keep your settings in sync.**
 
-[Install](#install) · [Setup](#setup) · [Sync](#sync) · [Privacy](#privacy) · [Releases](https://github.com/lomofu/cli/releases)
+[Install](#install) · [Agent plugin](#agent-plugin) · [Setup](#setup) · [Sync](#sync) · [Privacy](#privacy) · [Releases](https://github.com/lomofu/cli/releases)
 
 </div>
 
@@ -23,6 +23,22 @@ Open **`lomo`** and enter the private GitHub repository you want to use, such as
 The installer checks the archive and executable against pinned SHA-256 digests. It installs one binary in your home directory without editing your shell profile. Lomo runs on Apple silicon and Intel Macs without Bun, Node.js or administrator access.
 
 [Inspect the installer](install.sh) · [Custom location, upgrades and signatures](docs/install.md)
+
+## Agent plugin
+
+With Lomo installed, add the [Lomo CLI skill](plugins/lomo/skills/lomo-cli/SKILL.md) to your agent. Choose one pair of commands. For a local checkout, replace `lomofu/cli` with `"$PWD"` at the repository root.
+
+```sh
+# Codex
+codex plugin marketplace add lomofu/cli
+codex plugin add lomo@lomofu
+
+# Claude Code
+claude plugin marketplace add lomofu/cli
+claude plugin install lomo@lomofu
+```
+
+Start a new session and try “Use Lomo to preview my Zed settings locally” or “Use Lomo to restore only missing Zsh files.” The agent can check tools and preview settings directly. Setup and Sync need an interactive terminal. The skill asks for approval before installing tools, uploading or applying settings.
 
 ## Setup
 

@@ -1,0 +1,6 @@
+{
+  "name": "lomo",
+  "author": { "name": "Lomo Fu" },
+  "version": "1.0.0",
+  "description": "Use the Lomo Fu CLI to check a Mac, preview settings and sync selected groups."
+}

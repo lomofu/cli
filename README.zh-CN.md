@@ -4,7 +4,7 @@
 
 用一条 `lomo` 命令初始化新 Mac，或在多台 Mac 之间同步开发配置。
 
-[安装](#安装) · [初始化](#初始化) · [同步](#同步) · [隐私](#隐私) · [版本发布](https://github.com/lomofu/cli/releases)
+[安装](#安装) · [Agent 插件](#agent-插件) · [初始化](#初始化) · [同步](#同步) · [隐私](#隐私) · [版本发布](https://github.com/lomofu/cli/releases)
 
 ![JARVIS 的 Setup 和 Sync 菜单](docs/dashboard.png)
 
@@ -17,6 +17,22 @@ curl -fsSL https://raw.githubusercontent.com/lomofu/cli/main/install.sh | sh
 ```
 
 运行 `lomo`，如果尚未加入 PATH，可运行 `~/.local/bin/lomo`。输入私有仓库名，例如 `octocat/settings`。选择保存在 `~/.lomo/config.json`。
+
+## Agent 插件
+
+装好 Lomo 后，按使用的 Agent 选择下面一组命令，安装 [Lomo CLI 技能](plugins/lomo/skills/lomo-cli/SKILL.md)。从本地源码安装时，在仓库根目录将 `lomofu/cli` 换成 `"$PWD"`。
+
+```sh
+# Codex
+codex plugin marketplace add lomofu/cli
+codex plugin add lomo@lomofu
+
+# Claude Code
+claude plugin marketplace add lomofu/cli
+claude plugin install lomo@lomofu
+```
+
+新开会话，试试「用 Lomo 在本地预览 Zed 配置」或「用 Lomo 只补齐缺失的 Zsh 文件」。Agent 可以直接检查工具、预览配置。初始化和同步需要交互式终端，技能会在安装工具、上传或写入配置前请你确认。
 
 ## 初始化
 

@@ -1,0 +1,14 @@
+{
+  "name": "lomo",
+  "version": "1.0.0",
+  "description": "Use the Lomo Fu CLI to check a Mac, preview settings and sync selected groups.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Lomo Fu",
+    "shortDescription": "Set up a Mac and sync settings with the Lomo CLI.",
+    "defaultPrompt": [
+      "Use Lomo to check which developer tools are missing.",
+      "Preview my Zed settings with Lomo. Keep everything local."
+    ]
+  }
+}
