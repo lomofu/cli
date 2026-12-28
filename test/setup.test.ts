@@ -115,7 +115,7 @@ esac
       [
         process.execPath,
         "-e",
-        'import { installRuntimes } from "./src/setup"; for (let i=0;i<2;i++) installRuntimes(process.env.HOME,"24.11.1")',
+        'import { installRuntimes } from "./src/setup"; for (let i=0;i<2;i++) await installRuntimes(process.env.HOME,"24.11.1")',
       ],
       {
         env: { HOME: dir, PATH: dir + ":/usr/bin:/bin", TMPDIR: dir },

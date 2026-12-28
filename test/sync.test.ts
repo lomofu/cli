@@ -137,6 +137,54 @@ test("Zed keeps JSONC, disabled extensions and the SDK startup file", () => {
 
 import { execFileSync } from "node:child_process";
 import { doctor, repositories, skills } from "../src/tools";
+test("interactive pages clear in place and ignore input during loading", () => {
+  const home = root();
+  const result = Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      String.raw`
+        import { PassThrough } from "node:stream";
+        import { choose, directions, busy, prompt } from "./src/ui";
+        const input = Object.assign(new PassThrough(), {
+          isTTY: true, setRawMode() {}, ref() {}, unref() {},
+        });
+        Object.defineProperty(process, "stdin", { value: input });
+        Object.assign(process.stdout, { isTTY: true, columns: 80, rows: 24 });
+        const key = async text => { await Bun.sleep(65); input.write(text); };
+        const menu = choose("Sync", directions, false);
+        await key("1");
+        await menu;
+        await busy("Reading", async (report) => {
+          report(0, 2, "Checking access");
+          await key("y\r");
+          report(1, 2, "Listing files");
+          await Bun.sleep(230);
+        });
+        const answer = prompt("Send?", { title: "Review", lines: ["1 changed"], details: ["sample"] });
+        await key("d\r");
+        await key("\x1b");
+        await key("\r");
+        process.stdout.write("answer=[" + await answer + "]");
+      `,
+    ],
+    {
+      env: { HOME: home, TMPDIR: home, TERM: "xterm-256color", NO_COLOR: "1" },
+    },
+  );
+  expect(result.exitCode).toBe(0);
+  const out = result.stdout.toString();
+  expect(out.slice(out.indexOf("Esc back"), out.indexOf("Reading"))).toContain(
+    "\x1b[2K\x1b[1A",
+  );
+  expect(out).not.toContain("\x1b[2J");
+  expect(new Set(out.match(/[⠁-⣿] Reading/g)).size).toBeGreaterThan(1);
+  expect(out).toMatch(
+    /Checking access[^]*Step 1\/2[^]*Listing files[^]*Step 2\/2/,
+  );
+  expect(out).toMatch(/Review[^]*sample[^]*Review[^]*answer=\[\]/);
+});
+
 test("a new machine gets setup guidance before any repository access", () => {
   const home = root();
   const run = (...args: string[]) =>
@@ -154,66 +202,151 @@ test("a new machine gets setup guidance before any repository access", () => {
   );
 });
 
-test("publish identifies the failed Git step without exposing subprocess output", () => {
+function snapshotApi(fault = "", action = "publish") {
   const home = root();
-  mkdirSync(join(home, "repo"));
-  put(home, "gh", "#!/bin/sh\necho demo/settings\n");
-  put(
-    home,
-    "git",
-    `#!/bin/sh
-while [ "$1" = -c ]; do shift 2; done
-case "$1" in
-  remote) echo https://github.com/demo/settings.git ;;
-  branch) echo main ;;
-  rev-parse) echo abc1234 ;;
-  "$FAIL") echo "private-fixture"; echo "private-fixture $DETAIL" >&2; exit 1 ;;
-esac
-`,
-  );
-  for (const bin of ["git", "gh"]) chmodSync(join(home, bin), 0o700);
-  const failure = (step: string, detail: string) => {
-    const result = Bun.spawnSync(
-      [
-        process.execPath,
-        "-e",
-        `import { checkout } from "./src/repository";
-         try { checkout(process.env.HOME, "demo/settings").publish() }
-         catch (e) { console.error(e.message); process.exit(1) }`,
-      ],
-      {
-        env: {
-          HOME: home,
-          PATH: home,
-          TMPDIR: home,
-          FAIL: step,
-          DETAIL: detail,
-        },
+  put(home, "gh", '#!/bin/sh\nexec "$BUN" "$FIXTURE" "$@"\n');
+  chmodSync(join(home, "gh"), 0o700);
+  const result = Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      `
+    import { openSnapshot } from "./src/repository";
+    import { scan } from "./src/snapshot";
+    const home = process.env.HOME;
+    const counts = [];
+    const report = (done, total) => counts.push(done + "/" + total);
+    try {
+      const remote=await openSnapshot(home, "demo/settings", report);
+      if (process.env.ACTION==="download") {
+        await remote.download(home+"/snapshot", report);
+        const items=scan(home+"/snapshot",false).items;
+        if (items.length!==1 || !items[0].executable || items[0].text!=="sample\\n") throw Error("Invalid download");
+        console.log(remote.compare(items).files.length);
+      } else {
+        const plan=remote.compare([
+          {path:".zshrc",text:"sample\\n",executable:true,masked:0},
+          {path:".zprofile",text:"__LOMO_LOCAL__\\n",executable:false,masked:1},
+          {path:".agents/relink.sh",text:"x".repeat(150000),executable:true,masked:0},
+        ]);
+        console.log((await remote.publish(plan.files, report)).release);
+      }
+    }catch(e){ console.error(e.message); process.exitCode=1; }
+    await Bun.write(home + "/progress", counts.join(" "));
+  `,
+    ],
+    {
+      env: {
+        BUN: process.execPath,
+        FIXTURE: join(process.cwd(), "test/fixtures/gh.ts"),
+        PATH: home,
+        HOME: home,
+        TMPDIR: home,
+        FAULT: fault,
+        ACTION: action,
       },
-    );
-    const message = result.stderr.toString();
-    expect(result.exitCode).toBe(1);
-    expect(message).toContain("git " + step + " failed");
-    expect(result.stdout.toString() + message).not.toContain("private-fixture");
-    return message;
+    },
+  );
+  const calls = readFileSync(join(home, "calls"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  return {
+    code: result.exitCode,
+    counts: readFileSync(join(home, "progress"), "utf8"),
+    out: result.stdout.toString().trim(),
+    error: result.stderr.toString(),
+    calls,
   };
-  expect(failure("add", "No space left on device")).toMatch(/disk space/i);
-  expect(failure("commit", "gpg failed to sign the data")).toMatch(/signing/i);
-  expect(failure("tag", "tag already exists")).toMatch(/already exists/i);
-  expect(failure("push", "rejected (fetch first)")).toMatch(/review/i);
-  expect(failure("push", "does not support --atomic push")).toMatch(/atomic/i);
-  expect(failure("push", "GH013: repository rule violations")).toMatch(
-    /rules/i,
+}
+
+test("gh api sends only reviewed changes and publishes the branch and tag atomically without Git", () => {
+  const { code, out, error, calls, counts } = snapshotApi("workflow");
+  expect(counts).toBe("0/2 1/2 0/4 1/4 2/4 3/4");
+  expect(error).toBe("");
+  expect(code).toBe(0);
+  expect(out).toContain("/actions/workflows/snapshot.yml");
+  expect(calls.map((c) => c.operation)).toEqual([
+    "query Head",
+    "repos/demo/settings/git/trees/" + "b".repeat(40) + "?recursive=1",
+    "query Head",
+    "repos/demo/settings/git/trees",
+    "repos/demo/settings/git/commits",
+    "mutation Publish",
+  ]);
+  const tree = calls[3].body;
+  expect(tree.base_tree).toBe("b".repeat(40));
+  expect(tree.tree.map((e: { path: string }) => e.path)).toEqual([
+    "snapshot/.zprofile",
+    "snapshot/.agents/relink.sh",
+  ]);
+  expect(tree.tree[0].content).toBe("__LOMO_LOCAL__\n");
+  expect(tree.tree[1].mode).toBe("100755");
+  expect(tree.tree[1].content.length).toBe(150000);
+  expect(calls[4].body.parents).toEqual(["a".repeat(40)]);
+  expect(calls[4].body.tree).toBe("c".repeat(40));
+  const input = calls[5].body.variables.input;
+  expect(input.repositoryId).toBe("repo-id");
+  expect(input.clientMutationId).toMatch(/^snapshot-/);
+  expect(input.refUpdates).toEqual([
+    {
+      name: "refs/heads/config/main",
+      beforeOid: "a".repeat(40),
+      afterOid: "d".repeat(40),
+    },
+    {
+      name: "refs/tags/" + input.clientMutationId,
+      beforeOid: "0".repeat(40),
+      afterOid: "d".repeat(40),
+    },
+  ]);
+  const direct = snapshotApi();
+  expect(direct.counts).toEndWith("4/5");
+  expect(direct.out).toContain("/releases/tag/snapshot-");
+  expect(direct.calls.at(-1).body.tag_name).toBe(
+    direct.calls[5].body.variables.input.clientMutationId,
   );
-  expect(failure("push", "RPC failed; HTTP 403 curl 22")).toContain(
-    "gh auth status",
-  );
-  expect(failure("push", "RPC failed; curl 92 HTTP/2 stream")).toMatch(
-    /connection/i,
-  );
-  expect(failure("push", "Authentication failed")).toContain("gh auth status");
-  expect(failure("push", "unexpected error")).toMatch(/exit 1/);
+  expect(snapshotApi("release").error).toContain("Snapshot saved.");
+}, 15000);
+
+test("gh api verifies downloaded files and falls back to complete blobs for truncated text", () => {
+  for (const fault of ["", "large"]) {
+    const result = snapshotApi(fault, "download");
+    expect(result.error).toBe("");
+    expect(result.counts).toBe("0/2 1/2 0/1 1/1");
+    expect(result.out).toBe("0");
+    expect(result.calls).toHaveLength(fault ? 4 : 3);
+  }
+  const corrupt = snapshotApi("corrupt", "download");
+  expect(corrupt.error).toContain("verified");
+  expect(corrupt.counts).toEndWith("0/1");
 });
+
+test("unsafe or stale snapshots stop before upload and rejected updates cannot create a release", () => {
+  for (const fault of [
+    "public",
+    "partial",
+    "link",
+    "escape",
+    "parent",
+    "empty",
+    "moved",
+    "replaced",
+    "denied",
+    "race",
+  ]) {
+    const result = snapshotApi(fault);
+    expect(result.code).toBe(1);
+    expect(result.error).not.toContain("private-fixture");
+    if (fault === "race") {
+      expect(result.calls.at(-1).operation).toBe("mutation Publish");
+      expect(result.error).toContain("latest branch");
+    } else if (fault === "denied") {
+      expect(result.error).toContain("gh auth status");
+      expect(result.calls.at(-1).operation).toEndWith("/git/trees");
+    } else expect(result.calls.some((c) => c.body?.tree)).toBe(false);
+  }
+}, 15000);
 
 test("local tools find a checkout, show its changes and filter real skill folders", () => {
   const cwd = root();

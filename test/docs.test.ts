@@ -49,7 +49,7 @@ test("documentation links and shell examples match the shipped CLI", () => {
         env: { PATH: "/nonexistent", HOME: "/tmp" },
       },
     );
-    expect(result.stderr.toString()).toContain("Missing git");
+    expect(result.stderr.toString()).toContain("Missing gh");
   }
   for (const page of [
     "README.md",

@@ -31,7 +31,7 @@ test("main starts at 1.0.0, advances past queued releases and reuses a push on r
   );
 });
 
-test("upgrade skips current and older releases and preserves the installed file on failure", () => {
+test("upgrade skips current and older releases and preserves the installed file on failure", async () => {
   const dir = mkdtempSync(join(tmpdir(), "lomo-upgrade-test-"));
   const file = join(dir, "lomo");
   try {
@@ -40,23 +40,29 @@ test("upgrade skips current and older releases and preserves the installed file 
     const release = (tag: string) =>
       installer.replace(/^  version=.+$/m, "  version=" + tag);
     for (const tag of [version, "0.0.1"])
-      expect(upgrade(file, () => release(tag))).toContain("Already up to date");
-    expect(() => upgrade(file, () => "bad response")).toThrow("metadata");
+      expect(await upgrade(file, async () => release(tag))).toContain(
+        "Already up to date",
+      );
+    await expect(upgrade(file, async () => "bad response")).rejects.toThrow(
+      "metadata",
+    );
 
     const latest = release("999.0.0");
-    expect(() => upgrade(file, () => latest)).toThrow("Unrecognized");
+    await expect(upgrade(file, async () => latest)).rejects.toThrow(
+      "Unrecognized",
+    );
     const current = release(version).replace(
       /current=[a-f0-9]{64}/g,
       "current=" + digest(file),
     );
     const paths: string[] = [];
-    expect(() =>
-      upgrade(file, (path, output) => {
+    await expect(
+      upgrade(file, async (path, output) => {
         paths.push(path);
         if (output) writeFileSync(output, "corrupt download");
         return path === "latest/download/install.sh" ? latest : current;
       }),
-    ).toThrow("archive checksum mismatch");
+    ).rejects.toThrow("archive checksum mismatch");
     expect(paths).toEqual([
       "latest/download/install.sh",
       `download/v${version}/install.sh`,
@@ -66,7 +72,9 @@ test("upgrade skips current and older releases and preserves the installed file 
     expect(readFileSync(file, "utf8")).toBe("installed");
     rmSync(file);
     symlinkSync("other", file);
-    expect(() => upgrade(file, () => latest)).toThrow("installed Lomo");
+    await expect(upgrade(file, async () => latest)).rejects.toThrow(
+      "installed Lomo",
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

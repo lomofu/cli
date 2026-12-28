@@ -40,7 +40,7 @@ claude plugin install lomo@lomofu
 
 在新 Mac 中选 **Setup**，按 JARVIS 的提示完成三步。
 
-1. 查看开发工具安装计划。已装 Git 和 GitHub CLI 时，可选 **Settings only** 跳过工具安装。
+1. 查看开发工具安装计划。已装 GitHub CLI 时，可选 **Settings only** 跳过工具安装。
 2. 复用 GitHub 登录状态或通过 GitHub CLI 登录，确认目标仓库为私有且可访问。
 3. 检查默认分支提供的七组标准配置，确认后只补齐缺失文件，保留已有文件。
 
@@ -50,14 +50,18 @@ Java、Go 和 Python 会保留已有 vfox 默认版本，否则复用已有版�
 
 ## 同步
 
-首次上传前先创建私有 GitHub 仓库，各台 Mac 使用同一个 `owner/name`。用 `lomo repo` 更换仓库，或用 `--repo owner/name` 仅对本次生效。
+首次上传前通过 GitHub CLI 登录，创建带 README 的私有 GitHub 仓库。快照通过 `gh api` 读写，无需配置 Git 或 SSH。各台 Mac 使用同一个 `owner/name`。用 `lomo repo` 更换仓库，或用 `--repo owner/name` 仅对本次生效。
 
 - **To GitHub** 上传选中的配置。有变化才创建 UTC 标签和 Release。
 - **To Local** 下载配置，先备份即将被替换的文件。
 
 默认组包括 Zed、Zsh、全局 Agent 配置、Skills、Codex、Claude Code 和 Ghostty。只显示来源端存在的组。按 `m` 可查看 Git、VS Code、vfox 版本、Gemini 和 OpenCode。
 
-方向键移动，Enter 打开，Esc 返回。空格切换选项，`*` 全选或取消，Enter 进入预览。预览时按 `d` 查看路径，`s` 选择单个技能，`y` 确认，直接按 Enter 取消。
+首页和 Sync 菜单用方向键移动，Enter 打开，Esc 返回。看到「Space pet JARVIS」时，按空格可以摸摸它。
+
+在配置列表中，空格切换选项，`*` 全选或取消，Enter 进入预览。预览时输入 `d` 查看路径、`s` 选择技能或 `y` 确认，输入后按 Enter。直接按 Enter 取消。详情页用 ↑↓ 滚动，空格翻页，Esc 返回预览。
+
+进度条按已完成的步骤或已校验的文件数推进。亮光往返移动时，表示总量未知。用 `NO_MOTION=1 lomo` 可以关闭动画。
 
 [同步范围](docs/configuration.md#what-moves) · [恢复备份](docs/configuration.md#recover-a-file)
 

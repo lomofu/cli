@@ -62,4 +62,4 @@ To uninstall, remove only the installed executable you verified with `command -v
 
 ## Terminal options
 
-Set `NO_MOTION=1` to pause JARVIS, `NO_COLOR=1` for a simplified display or `TERM=dumb` for numbered prompts. The full pixel banner needs at least 80 columns and 20 rows. Open an interactive terminal for selection and confirmation. Use `lomo --help` to see commands without opening the dashboard.
+Set `NO_MOTION=1` to pause JARVIS and loading animations, `NO_COLOR=1` for a simplified display or `TERM=dumb` for numbered prompts. The full pixel banner needs at least 80 columns and 20 rows. Open an interactive terminal for selection and confirmation. Use `lomo --help` to see commands without opening the dashboard.

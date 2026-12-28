@@ -46,7 +46,7 @@ Start a new session and try “Use Lomo to preview my Zed settings locally” or
 
 Choose **Setup** on a new Mac. JARVIS guides you through three steps.
 
-1. **Developer tools.** Review the plan before anything is installed. Choose **Settings only** if you already have Git and GitHub CLI and want to skip all tool changes.
+1. **Developer tools.** Review the plan before anything is installed. Choose **Settings only** if you already have GitHub CLI and want to skip all tool changes.
 2. **GitHub.** Use your current sign-in or follow GitHub CLI’s sign-in flow. Lomo checks that your chosen repository is private and accessible.
 3. **Latest settings.** Review the seven standard groups available on the default branch. Confirm to restore missing files. Existing files stay in place.
 
@@ -61,7 +61,7 @@ Choose **Setup** on a new Mac. JARVIS guides you through three steps.
 | Java, Go and Python | Keep active vfox defaults. Otherwise reuse an installed version or install JDK 25, Go and Python 3.14 with [vfox](https://vfox.dev/). |
 | Node.js and pnpm | Resolve the latest LTS from the [Node.js release index](https://nodejs.org/dist/index.json), make it the user’s vfox default and install pnpm under that Node.js version. Approving tool installation can change the default Node.js version. |
 
-On Intel, install mode needs an existing Homebrew installation. A managed Mac can use **Settings only** with Git and GitHub CLI. If an installation stops, fix the reported step and reopen Setup. Completed installations are reused.
+On Intel, install mode needs an existing Homebrew installation. A managed Mac can use **Settings only** with GitHub CLI. If an installation stops, fix the reported step and reopen Setup. Completed installations are reused.
 
 Setup installs tools before asking to restore files. Cancelling the restore keeps those tools. Open a new terminal after restoring your Zsh profile. If your profile does not already load vfox, follow its [shell activation instructions](https://vfox.dev/guides/quick-start.html).
 
@@ -71,15 +71,18 @@ Setup installs tools before asking to restore files. Cancelling the restore keep
 
 **To GitHub** saves selected settings to your private repository. **To Local** downloads them and backs up any files it needs to replace.
 
-Before your first upload, sign in with GitHub CLI and create the private repository on GitHub. Enter the same `owner/name` on each Mac. Run `lomo repo` to change the saved repository or pass `--repo owner/name` for one run.
+Before your first upload, sign in with GitHub CLI and create a private repository with a README on GitHub. Snapshot transfers use `gh api` and require no Git or SSH setup. Enter the same `owner/name` on each Mac. Run `lomo repo` to change the saved repository or pass `--repo owner/name` for one run.
 
 Choose **Zed**, **Zsh**, **Global agent config**, **Skills**, **Codex**, **Claude Code** or **Ghostty**. Only groups present at the source appear. Press **m** for Git, VS Code, vfox pins, Gemini and OpenCode.
 
 | When | Keys |
 | --- | --- |
-| In the menu | ↑ ↓ move, Enter opens, Esc goes back |
+| Home and Sync | ↑ ↓ move, Enter opens, Esc goes back. Press Space to pet JARVIS when shown |
 | Choosing groups | Space toggles a row, `*` toggles all visible rows, Enter reviews |
-| Reviewing changes | `d` lists paths, `s` selects individual skills, `y` confirms, Enter alone cancels |
+| Reviewing changes | Type `d` for paths, `s` for skills or `y` to confirm, then press Enter. Enter alone cancels |
+| Viewing details | ↑ ↓ scroll, Space pages forward, Esc returns to review |
+
+The progress bar counts completed steps or verified files. A moving light means the total is unknown. Run `NO_MOTION=1 lomo` to turn off animations.
 
 Every changed upload gets a UTC tag and a GitHub Release. Repeating an unchanged upload creates neither. [See exactly what moves](docs/configuration.md#what-moves) or [recover a file from backup](docs/configuration.md#recover-a-file).
 

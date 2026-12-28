@@ -106,6 +106,7 @@ export const groups = [
   },
 ];
 export type Mode = "publish" | "setup" | "sync";
+export const maxFileBytes = 2_000_000;
 export type Item = {
   path: string;
   text: string;
@@ -134,7 +135,7 @@ function capture(root: string, path: string, upload: boolean): Item {
   const meta = stat(p);
   if (
     !meta?.isFile() ||
-    meta.size > 2_000_000 ||
+    meta.size > maxFileBytes ||
     /\.(pem|p12|key|env|pfx|kdbx)$|credentials|passwords|private[-_]?key/i.test(
       path,
     )

@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checked } from "./snapshot";
-import { output, prompt } from "./ui";
+import { busy, prompt } from "./ui";
+import { capture, type Report } from "./command";
 
 const shell = [
   ["ohmyzsh/ohmyzsh", "", "oh-my-zsh.sh"],
@@ -50,18 +51,16 @@ async function download(url: string) {
   );
 }
 
-function command(
+async function command(
   cwd: string,
   tool: string,
   args: string[],
   mode: "run" | "probe" | "interactive" = "run",
 ) {
-  const result = spawnSync(tool, args, {
-    cwd,
-    encoding: "utf8",
-    stdio: mode === "interactive" ? "inherit" : ["ignore", "pipe", "pipe"],
-    maxBuffer: 8_000_000,
-  });
+  const result =
+    mode === "interactive"
+      ? spawnSync(tool, args, { cwd, stdio: "inherit", encoding: "utf8" })
+      : await capture(tool, args, cwd);
   if (result.status === 0) return result.stdout?.trim() ?? "";
   if (mode === "probe") return null;
   throw Error(
@@ -85,10 +84,12 @@ async function installBrew(cwd: string) {
       "Homebrew bootstrap requires Apple silicon. Use an existing Homebrew installation or skip tools.",
     );
   const revision = "1df8e3f87f3a84ebc3ec2ebde1e17fcd44909b68";
-  const script = await download(
-    "https://raw.githubusercontent.com/Homebrew/install/" +
-      revision +
-      "/install.sh",
+  const script = await busy("Downloading Homebrew", () =>
+    download(
+      "https://raw.githubusercontent.com/Homebrew/install/" +
+        revision +
+        "/install.sh",
+    ),
   );
   if (
     createHash("sha256").update(script).digest("hex") !==
@@ -97,7 +98,7 @@ async function installBrew(cwd: string) {
     throw Error("Homebrew installer checksum mismatch. Nothing was executed.");
   const file = join(cwd, "homebrew.sh");
   writeFileSync(file, script, { flag: "wx", mode: 0o600 });
-  command(cwd, "/bin/bash", [file], "interactive");
+  await command(cwd, "/bin/bash", [file], "interactive");
   brewPath();
   if (!Bun.which("brew"))
     throw Error(
@@ -105,32 +106,37 @@ async function installBrew(cwd: string) {
     );
 }
 
-export function installRuntimes(cwd: string, node: string) {
-  const vfox = (...args: string[]) => command(cwd, "vfox", args)!;
-  command(cwd, "vfox", ["ls"], "probe");
-  const current = () => {
-    const { sdks } = JSON.parse(vfox("current", "--json")) as {
+export async function installRuntimes(
+  cwd: string,
+  node: string,
+  report?: Report,
+) {
+  const vfox = async (...args: string[]) => (await command(cwd, "vfox", args))!;
+  await command(cwd, "vfox", ["ls"], "probe");
+  const current = async () => {
+    const { sdks } = JSON.parse(await vfox("current", "--json")) as {
       sdks: { sdk: string; installed: boolean; active: string }[];
     };
     return new Map(
       sdks.filter((s) => s.installed && s.active).map((s) => [s.sdk, s.active]),
     );
   };
-  const active = current();
-  for (const [name, version] of [
+  const active = await current();
+  const runtimes = [
     ["java", "25"],
     ["nodejs", node],
     ["golang", "latest"],
     ["python", "3.14"],
-  ]) {
+  ];
+  for (const [i, [name, version]] of runtimes.entries()) {
+    report?.(i, runtimes.length + 1, "Preparing " + name);
     const old = active.get(name);
     if (old && (name !== "nodejs" || old === node)) continue;
-    output("  Setting up " + name + " " + version + "…");
-    if (command(cwd, "vfox", ["info", name], "probe") === null)
-      vfox("add", name);
-    const installed = () =>
+    if ((await command(cwd, "vfox", ["info", name], "probe")) === null)
+      await vfox("add", name);
+    const installed = async () =>
       [
-        ...(command(cwd, "vfox", ["ls", name], "probe") ?? "").matchAll(
+        ...((await command(cwd, "vfox", ["ls", name], "probe")) ?? "").matchAll(
           /->\s+(\d+\.\d+\.\d+(?:\+\d+)?)(?=\s|$)/g,
         ),
       ]
@@ -142,21 +148,26 @@ export function installRuntimes(cwd: string, node: string) {
             v === version ||
             v.startsWith(version + "."),
         );
-    let exact = installed();
+    let exact = await installed();
     if (!exact) {
-      vfox("install", "--yes", name + "@" + version);
-      exact = installed();
+      await vfox("install", "--yes", name + "@" + version);
+      exact = await installed();
     }
     if (!exact) throw Error("No installed version found for " + name + ".");
     // A new Mac has no shell hook yet. Avoid loading the user's startup files.
-    command(cwd, "/bin/zsh", [
+    await command(cwd, "/bin/zsh", [
       "-dfc",
       'eval "$(vfox activate zsh)" && vfox use -g "$1"',
       "zsh",
       name + "@" + exact,
     ]);
   }
-  const ready = current();
+  report?.(
+    runtimes.length,
+    runtimes.length + 1,
+    "Verifying runtimes and setting up pnpm",
+  );
+  const ready = await current();
   if (
     ready.get("nodejs") !== node ||
     !["java", "golang", "python"].every((name) => ready.has(name))
@@ -165,7 +176,7 @@ export function installRuntimes(cwd: string, node: string) {
       "Some vfox runtimes are inactive. Check vfox current and retry Setup.",
     );
   const spec = "nodejs@" + node;
-  const info = JSON.parse(vfox("info", "--json", spec));
+  const info = JSON.parse(await vfox("info", "--json", spec));
   if (
     !info.installed ||
     typeof info.home !== "string" ||
@@ -174,8 +185,7 @@ export function installRuntimes(cwd: string, node: string) {
     throw Error("Could not locate the selected Node.js installation.");
   const pnpm = join(info.home, "bin/pnpm");
   if (!existsSync(pnpm)) {
-    output("  Installing pnpm with Node.js " + node + " LTS…");
-    vfox(
+    await vfox(
       "exec",
       spec,
       "--",
@@ -187,7 +197,7 @@ export function installRuntimes(cwd: string, node: string) {
       "pnpm@latest",
     );
   }
-  vfox("exec", spec, "--", pnpm, "--version");
+  await vfox("exec", spec, "--", pnpm, "--version");
 }
 
 export async function setupTools(home: string) {
@@ -200,26 +210,29 @@ export async function setupTools(home: string) {
   const plugins = shell.filter(
     ([, path, entry]) => !existsSync(join(home, ".oh-my-zsh", path, entry)),
   );
-  output("\nSetup   1/3   Developer tools");
-  if (needBrew)
-    output("  Homebrew installer (may ask for administrator approval)");
-  if (missing.length) output("  Install with Homebrew   " + missing.join(", "));
-  if (plugins.length)
-    output(
-      "  Zsh   " +
-        plugins
-          .map(([repo]) =>
-            repo === "ohmyzsh/ohmyzsh" ? "Oh My Zsh" : repo.split("/")[1],
-          )
-          .join(", "),
-    );
-  output("  vfox   Add missing Java (25), Go and Python (3.14) defaults.");
-  output(
-    "  Node   Use the latest Node.js LTS as your default and install pnpm there.",
-  );
-  output("  Next   Sign in to GitHub and restore missing settings.");
+  const lines = [
+    ...(needBrew ? ["Homebrew may ask for administrator approval."] : []),
+    ...(missing.length ? ["Install  " + missing.join(", ")] : []),
+    ...(plugins.length
+      ? [
+          "Zsh  " +
+            plugins
+              .map(([repo]) =>
+                repo === "ohmyzsh/ohmyzsh" ? "Oh My Zsh" : repo.split("/")[1],
+              )
+              .join(", "),
+        ]
+      : []),
+    "Add missing runtimes · Java 25, Go, Python 3.14",
+    "Set Node.js LTS as default and install pnpm.",
+  ];
   const answer = (
-    await prompt("Install tools? [y] yes  [s] settings only  [Enter] cancel")
+    await prompt("Install tools?", {
+      title: "Setup  ·  Developer tools",
+      lines,
+      note: "Next, sign in to GitHub and restore missing settings.",
+      actions: "y install   s settings only   Enter cancel",
+    })
   ).toLowerCase();
   if (!["y", "yes", "s"].includes(answer)) return false;
   const cwd = mkdtempSync(join(tmpdir(), "lomo-setup-"));
@@ -227,12 +240,17 @@ export async function setupTools(home: string) {
   try {
     if (answer !== "s") {
       const node = latestLts(
-        JSON.parse(await download("https://nodejs.org/dist/index.json")),
+        JSON.parse(
+          await busy("Checking Node.js LTS", () =>
+            download("https://nodejs.org/dist/index.json"),
+          ),
+        ),
       );
       if (needBrew) await installBrew(cwd);
       if (missing.length) {
-        output("  Installing " + missing.join(", ") + "…");
-        command(cwd, "brew", ["install", ...missing]);
+        await busy("Installing " + missing.join(", "), () =>
+          command(cwd, "brew", ["install", ...missing]),
+        );
       }
       for (const [repo, path] of plugins) {
         const dest = checked(home, ".oh-my-zsh" + (path ? "/" + path : ""));
@@ -242,48 +260,41 @@ export async function setupTools(home: string) {
               dest +
               " before retrying.",
           );
-        output("  Installing " + repo.split("/")[1] + "…");
-        command(cwd, "git", [
-          "-c",
-          "core.hooksPath=/dev/null",
-          "clone",
-          "--depth=1",
-          "--quiet",
-          "https://github.com/" + repo + ".git",
-          dest,
-        ]);
+        await busy("Installing " + repo.split("/")[1], () =>
+          command(cwd, "git", [
+            "-c",
+            "core.hooksPath=/dev/null",
+            "clone",
+            "--depth=1",
+            "--quiet",
+            "https://github.com/" + repo + ".git",
+            dest,
+          ]),
+        );
       }
-      installRuntimes(cwd, node);
+      await busy("Developer runtimes", (report) =>
+        installRuntimes(cwd, node, report),
+      );
     }
     process.umask(mask);
-    output("\nSetup   2/3   GitHub");
-    if (!Bun.which("gh") || !Bun.which("git"))
-      throw Error(
-        "Settings need Git and GitHub CLI. Retry Setup with tools enabled.",
-      );
+    if (!Bun.which("gh"))
+      throw Error("Settings need GitHub CLI. Retry Setup with tools enabled.");
     if (
-      command(
-        cwd,
-        "gh",
-        ["auth", "status", "--hostname", "github.com", "--active"],
-        "probe",
-      ) === null
+      (await busy("Checking GitHub sign-in", () =>
+        command(
+          cwd,
+          "gh",
+          ["auth", "status", "--hostname", "github.com", "--active"],
+          "probe",
+        ),
+      )) === null
     )
-      command(
+      await command(
         cwd,
         "gh",
-        [
-          "auth",
-          "login",
-          "--hostname",
-          "github.com",
-          "--git-protocol",
-          "https",
-          "--web",
-        ],
+        ["auth", "login", "--hostname", "github.com", "--web"],
         "interactive",
       );
-    output("\nSetup   3/3   Latest settings");
     return true;
   } finally {
     process.umask(mask);

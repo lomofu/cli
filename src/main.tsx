@@ -15,7 +15,16 @@ import { join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
-import { homeMenu, directions, choose, output, prompt, Back, Quit } from "./ui";
+import {
+  homeMenu,
+  directions,
+  choose,
+  output,
+  prompt,
+  busy,
+  Back,
+  Quit,
+} from "./ui";
 import { setupTools } from "./setup";
 import {
   apply,
@@ -29,7 +38,7 @@ import {
   type Mode,
 } from "./snapshot";
 import { doctor, repositories, skills } from "./tools";
-import { checkout, selectRepo } from "./repository";
+import { openSnapshot, selectRepo } from "./repository";
 import { upgrade } from "./upgrade";
 
 const help = `Lomo Fu  /  JARVIS   v${version}
@@ -93,11 +102,16 @@ async function sync(
 ) {
   const work = mkdtempSync(join(tmpdir(), "lomo-"));
   try {
-    const remote = checkout(work, repo);
-    const snapshot = checked(remote.path, "snapshot");
     const upload = mode === "publish";
+    const remote = await busy("Reading " + repo, (report) =>
+      openSnapshot(work, repo, report),
+    );
+    const snapshot = join(work, "snapshot");
+    if (!upload)
+      await busy("Downloading settings", (report) =>
+        remote.download(snapshot, report),
+      );
     const source = upload ? home : snapshot;
-    const destination = upload ? snapshot : home;
     if (!upload && !existsSync(source))
       throw Error("No snapshot. Publish from your original machine first.");
     const title =
@@ -129,98 +143,89 @@ async function sync(
     const review = join(work, "review");
     for (;;) {
       inventory = scan(source, upload, chosen, skills);
-      plan = changes(inventory, destination, mode);
+      plan = upload
+        ? remote.compare(inventory.items)
+        : changes(inventory, home, mode);
       const { files, links } = plan;
-      output("\n" + title + "   " + remote.repo + " @ " + remote.revision);
-      output(
-        chosen
-          .map((g) =>
-            g.name === "Skills" ? "Skills (" + skills.length + ")" : g.name,
-          )
-          .join(" · "),
-      );
-      if (inventory.skipped.length) {
-        output(
-          "Skipped " +
-            inventory.skipped.length +
-            " unsafe or unsupported items.",
-        );
-      }
-      if (!files.length && !links.length) {
-        if (inventory.skipped.length) output(inventory.skipped.join("\n"));
-        output(
-          mode === "setup"
-            ? "No missing files. Existing settings kept."
-            : "Already up to date. No changes.",
-        );
-        return;
-      }
+      const skipped = inventory.skipped.length;
       const added = files.filter((f) => f.before === null).length;
       const masked = files.reduce((n, f) => n + f.masked, 0);
-      output(
-        added +
-          " new · " +
-          (files.length - added) +
-          " changed · " +
-          links.length +
-          " links" +
-          (masked
-            ? " · " +
-              masked +
-              (masked === 1 ? " masked field" : " masked fields")
-            : ""),
-      );
-      if (upload) {
-        for (const f of files) write(review, f);
-        output(
-          "Check the masked files for missed secrets before sending.\n" +
-            review,
-        );
-      } else {
-        output(
-          mode === "setup"
-            ? "Existing files stay untouched."
-            : "Changed files will be backed up first.",
-        );
-        output("Review trusted settings and scripts here: " + snapshot);
+      if (!files.length && !links.length) {
+        const message =
+          mode === "setup" ? "No missing settings." : "Already up to date.";
+        output(message + (skipped ? " " + skipped + " items skipped." : ""));
+        return;
       }
-      const question = upload
-        ? "Send to GitHub?"
-        : mode === "setup"
-          ? "Restore missing files?"
-          : "Apply to this Mac?";
-      let answer: string;
-      do {
-        answer = (
-          await prompt(
-            question +
-              " [y] yes  [d] details  " +
-              (paths.length ? "[s] pick skills  " : "") +
-              "[Enter] cancel",
-          )
-        ).toLowerCase();
-        if (answer === "d") {
-          for (const f of files)
-            output(
-              (f.before === null ? "  +  " : "  ~  ") +
-                f.path +
-                (f.masked ? "  [" + f.masked + " masked]" : ""),
-            );
-          for (const link of links) output("  @  " + link.alias);
-          for (const skipped of inventory.skipped)
-            output("  !  Skipped  " + skipped);
-        }
-      } while (answer === "d");
+      if (upload) for (const f of files) write(review, f);
+      const stats = [
+        added && added + " new",
+        files.length > added && files.length - added + " changed",
+        links.length &&
+          links.length + (links.length === 1 ? " link" : " links"),
+        masked && masked + (masked === 1 ? " masked field" : " masked fields"),
+        skipped && skipped + " skipped",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const selection = chosen.map((g) =>
+        g.name === "Skills" ? "Skills (" + skills.length + ")" : g.name,
+      );
+      const folder = upload ? review : snapshot;
+      const answer = (
+        await prompt(
+          upload
+            ? "Send to GitHub?"
+            : mode === "setup"
+              ? "Restore missing settings?"
+              : "Apply to this Mac?",
+          {
+            title: title + "  ·  " + remote.repo + "  @ " + remote.revision,
+            lines: [stats],
+            note: upload
+              ? "Check for secrets (d for file paths)."
+              : mode === "setup"
+                ? "Existing files will stay untouched."
+                : "Replaced files will be backed up first.",
+            actions:
+              "y yes  d details  " +
+              (paths.length ? "s skills  " : "") +
+              "Enter cancel",
+            details: [
+              upload
+                ? "Review masked files"
+                : "Review trusted files and scripts",
+              folder,
+              "",
+              selection.join(" · "),
+              "",
+              ...files.map(
+                (f) =>
+                  (f.before === null ? "+ " : "~ ") +
+                  f.path +
+                  (f.masked ? "  [" + f.masked + " masked]" : ""),
+              ),
+              ...links.map((l) => "@ " + l.alias),
+              ...(skipped
+                ? ["", "Skipped (" + skipped + ")", ...inventory.skipped]
+                : []),
+            ],
+          },
+        )
+      ).toLowerCase();
       if (answer === "s" && paths.length) {
-        skills = (
-          await choose(
-            "Skills",
-            paths.map((p) => ({
-              name: p.split("/")[2],
-              detail: p.split("/")[0],
-            })),
-          )
-        ).map((i) => paths[i]);
+        try {
+          skills = (
+            await choose(
+              "Skills",
+              paths.map((p) => ({
+                name: p.split("/")[2],
+                detail: p.split("/")[0],
+              })),
+            )
+          ).map((i) => paths[i]);
+        } catch (error) {
+          if (!(error instanceof Back)) throw error;
+        }
         if (upload) rmSync(review, { recursive: true, force: true });
         continue;
       }
@@ -230,22 +235,13 @@ async function sync(
       }
       break;
     }
-    apply(destination, mode, plan);
-    if (!upload) {
-      if (inventory.items.some((item) => item.text.includes("__LOMO_LOCAL__")))
-        output(
-          "Local-only fields were preserved or omitted. Check Git identity and supply missing credentials separately.",
-        );
-      if (
-        plan.files.some(
-          (f) => f.path === ".zshrc" || f.path.startsWith(".config/zed/"),
+    if (!upload) apply(home, mode, plan);
+    const published = upload
+      ? await busy("Sending to " + repo, (report) =>
+          remote.publish(plan.files, report),
         )
-      )
-        output(
-          "Open a new terminal to load restored shell settings. Editor apps and fonts install separately.",
-        );
-    }
-    const revision = upload ? remote.publish() : remote.revision;
+      : undefined;
+    const revision = published?.tag ?? remote.revision;
     const state = checked(home, ".lomo/logs");
     mkdirSync(state, { recursive: true, mode: 0o700 });
     appendFileSync(
@@ -253,7 +249,19 @@ async function sync(
       [new Date().toISOString(), mode, remote.repo, revision].join(" ") + "\n",
       { mode: 0o600 },
     );
-    output("JARVIS  ›  Complete  ·  " + revision);
+    if (published) {
+      output(
+        "✓  Sent to " + repo + "  ·  " + revision + "\n   " + published.release,
+      );
+    } else {
+      output("✓  Restored from " + repo + "  ·  " + revision);
+      if (inventory.items.some((item) => item.text.includes("__LOMO_LOCAL__")))
+        output(
+          "Local-only fields kept or omitted. Check Git identity and credentials.",
+        );
+      if (plan.files.some((f) => f.path === ".zshrc"))
+        output("Open a new terminal to load Zsh settings.");
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -334,8 +342,11 @@ async function main() {
     case "upgrade":
       if (values.prefix !== undefined || values.repo !== undefined)
         throw Error("Run lomo upgrade without --prefix or --repo.");
-      output("JARVIS  ›  Checking GitHub for the latest Lomo release…");
-      return output(upgrade(process.execPath));
+      return output(
+        await busy("Lomo update", (report) =>
+          upgrade(process.execPath, undefined, report),
+        ),
+      );
     case "preview":
       return preview(home);
     case "publish":

@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { version } from "../package.json";
+import { capture, type Report } from "./command";
 
 export const digest = (file: string) =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -28,26 +29,22 @@ function release(text: string) {
   return { tag, arch, previous, current, archive };
 }
 
-function download(path: string, file?: string) {
-  const result = spawnSync(
-    "/usr/bin/curl",
-    [
-      "-qfsSL",
-      "--proto",
-      "=https",
-      "--proto-redir",
-      "=https",
-      "--retry",
-      "2",
-      "--connect-timeout",
-      "15",
-      "--max-time",
-      "120",
-      ...(file ? ["-o", file] : []),
-      "https://github.com/lomofu/cli/releases/" + path,
-    ],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-  );
+async function download(path: string, file?: string) {
+  const result = await capture("/usr/bin/curl", [
+    "-qfsSL",
+    "--proto",
+    "=https",
+    "--proto-redir",
+    "=https",
+    "--retry",
+    "2",
+    "--connect-timeout",
+    "15",
+    "--max-time",
+    "120",
+    ...(file ? ["-o", file] : []),
+    "https://github.com/lomofu/cli/releases/" + path,
+  ]);
   if (result.status !== 0)
     throw Error(
       "Could not download the Lomo release. Check GitHub access and retry.",
@@ -55,17 +52,18 @@ function download(path: string, file?: string) {
   return result.stdout;
 }
 
-export function upgrade(file: string, get = download) {
+export async function upgrade(file: string, get = download, report?: Report) {
   const installed = lstatSync(file);
   if (basename(file) !== "lomo" || !installed.isFile())
     throw Error("Run upgrade from an installed Lomo executable.");
-  const next = release(get("latest/download/install.sh"));
+  const next = release(await get("latest/download/install.sh"));
   if (Bun.semver.order(next.tag, version) <= 0)
     return "Already up to date. Lomo Fu v" + version;
 
+  report?.(0, 3, "Checking the installed version");
   const before = digest(file);
   if (before !== next.previous) {
-    const original = release(get("download/v" + version + "/install.sh"));
+    const original = release(await get("download/v" + version + "/install.sh"));
     if (original.tag !== version || original.current !== before)
       throw Error(
         "Unrecognized Lomo build. The installed file was left untouched.",
@@ -76,10 +74,12 @@ export function upgrade(file: string, get = download) {
   try {
     const archive = join(work, "lomo.tar.gz");
     const candidate = join(work, "lomo");
-    get(
+    report?.(1, 3, "Downloading v" + next.tag);
+    await get(
       `download/v${next.tag}/lomo-${next.tag}-darwin-${next.arch}.tar.gz`,
       archive,
     );
+    report?.(2, 3, "Verifying and installing v" + next.tag);
     if (digest(archive) !== next.archive)
       throw Error("Lomo archive checksum mismatch.");
     if (
